@@ -1252,6 +1252,16 @@ th.sortable .sort-indicator {
   flex-direction: column;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
 }
+.modal-box-wide {
+  max-width: 1100px;
+  max-height: 90vh;
+}
+.preview-langs {
+  margin-left: 10px;
+  font-weight: 500;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
 .modal-head {
   display: flex;
   align-items: center;

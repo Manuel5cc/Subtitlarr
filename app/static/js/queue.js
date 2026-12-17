@@ -47,6 +47,89 @@ function duration(item) {
   return "—";
 }
 
+// Copied from compare.js — pairing here is source vs translation of the
+// same cues, so a word-level LCS highlight is enough. Not extracted to a
+// shared module: still only two call sites and the functions are small.
+function wordDiff(a, b) {
+  const wordsA = a.split(/(\s+)/);
+  const wordsB = b.split(/(\s+)/);
+  const n = wordsA.length, m = wordsB.length;
+  const lcs = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i][j] = wordsA[i] === wordsB[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const opsA = [], opsB = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (wordsA[i] === wordsB[j]) {
+      opsA.push({ text: wordsA[i], type: "same" });
+      opsB.push({ text: wordsB[j], type: "same" });
+      i++; j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      opsA.push({ text: wordsA[i], type: "diff" });
+      i++;
+    } else {
+      opsB.push({ text: wordsB[j], type: "diff" });
+      j++;
+    }
+  }
+  while (i < n) { opsA.push({ text: wordsA[i], type: "diff" }); i++; }
+  while (j < m) { opsB.push({ text: wordsB[j], type: "diff" }); j++; }
+  return { opsA, opsB };
+}
+
+function fmtMs(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h) return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function pairPreviewCues(source, translated) {
+  const byKey = new Map();
+  for (const cue of translated) byKey.set(`${cue.start_ms}-${cue.end_ms}`, cue);
+  const used = new Set();
+  const rows = [];
+  for (const cue of source) {
+    const key = `${cue.start_ms}-${cue.end_ms}`;
+    const match = byKey.get(key);
+    if (match) used.add(key);
+    const sourceText = cue.text || "";
+    const translatedText = match ? match.text : "";
+    const identical = sourceText === translatedText;
+    rows.push({
+      key,
+      start_ms: cue.start_ms,
+      sourceText,
+      translatedText,
+      identical,
+      diff: identical || !sourceText || !translatedText ? null : wordDiff(sourceText, translatedText),
+    });
+  }
+  for (const cue of translated) {
+    const key = `${cue.start_ms}-${cue.end_ms}`;
+    if (used.has(key)) continue;
+    rows.push({
+      key,
+      start_ms: cue.start_ms,
+      sourceText: "",
+      translatedText: cue.text || "",
+      identical: false,
+      diff: null,
+    });
+  }
+  rows.sort((a, b) => a.start_ms - b.start_ms);
+  rows.forEach((row, i) => {
+    row.n = i + 1;
+    row.timeLabel = fmtMs(row.start_ms);
+  });
+  return rows;
+}
+
 function timeAgo(isoString) {
   if (!isoString) return "—";
   const then = new Date(isoString).getTime();
@@ -97,6 +180,8 @@ createApp({
       _pollHandle: null,
       _searchDebounceHandle: null,
       errorModal: null, // the clicked item, or null when closed
+      previewModal: null, // { title, data, rows, error } or null
+      previewLoadingId: null,
     };
   },
   created() {
@@ -419,6 +504,27 @@ createApp({
     },
     closeErrorModal() {
       this.errorModal = null;
+    },
+    async openPreview(item) {
+      this.previewLoadingId = item.id;
+      this.previewModal = {
+        title: item.series_title || item.title,
+        data: null,
+        rows: [],
+        error: null,
+      };
+      try {
+        const data = await Api.getQueuePreview(item.id);
+        this.previewModal.data = data;
+        this.previewModal.rows = pairPreviewCues(data.source || [], data.translated || []);
+      } catch (err) {
+        this.previewModal.error = err.message || "Could not load preview.";
+      } finally {
+        this.previewLoadingId = null;
+      }
+    },
+    closePreview() {
+      this.previewModal = null;
     },
     onVisibilityChange() {
       if (document.visibilityState === "visible") {

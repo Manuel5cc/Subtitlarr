@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app import state
 from app.auth.session import require_session_or_mcp_token
 from app.db import repository
-from app.engine import manual_translation, prefetch, selector
+from app.engine import manual_translation, prefetch, preview, selector
 from app.subtitles import srt_io
 
 router = APIRouter(
@@ -161,6 +161,22 @@ def get_item(item_id: int, conn=Depends(state.get_conn)):
     if row is None:
         raise HTTPException(status_code=404, detail="Item not found")
     return dict(row)
+
+
+@router.get("/{item_id}/preview")
+async def preview_item(
+    item_id: int, conn=Depends(state.get_conn), client=Depends(state.get_client),
+):
+    """Source vs uploaded translation for a done item. Read-only — never
+    changes status. Missing Bazarr files are 422, not a status flip."""
+    with state.db_lock:
+        item = repository.get_item(conn, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    try:
+        return await preview.load_preview(conn, client, item)
+    except preview.PreviewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/{item_id}/run")

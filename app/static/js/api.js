@@ -30,6 +30,7 @@ const Api = (() => {
     getPollNowStatus: () => request("GET", "/api/run/poll/status"),
     runItem: (id, force = false) => request("POST", `/api/queue/${id}/run${force ? "?force=true" : ""}`),
     getItem: (id) => request("GET", `/api/queue/${id}`),
+    getQueuePreview: (id) => request("GET", `/api/queue/${id}/preview`),
     getMatchingCount: (params = {}) => {
       const qs = new URLSearchParams(params).toString();
       return request("GET", `/api/queue/matching-count${qs ? "?" + qs : ""}`);

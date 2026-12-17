@@ -84,6 +84,11 @@
               @click="item.error_message && openErrorModal(item)"
             >{% raw %}{{ (item.error_message || '').slice(0, 40) }}{% endraw %}</td>
             <td class="row-action">
+              <button v-if="item.status === 'done'" class="link-btn"
+                      :disabled="previewLoadingId === item.id"
+                      @click="openPreview(item)">
+                {% raw %}{{ previewLoadingId === item.id ? 'loading…' : 'preview' }}{% endraw %}
+              </button>
               <button class="link-btn" :disabled="!canRunItem(item)"
                       @click="runItem(item)">
                 {% raw %}{{ runningItemId === item.id ? 'running…' : (runActive ? 'run in progress…' : (item.status === 'done' ? 're-run' : 'run now')) }}{% endraw %}
@@ -119,6 +124,57 @@
         <p style="margin:0 0 12px; color:var(--ink-faint); font-size:13px;">{% raw %}{{ errorModal.error_message }}{% endraw %}</p>
         <pre v-if="errorModal.error_detail">{% raw %}{{ errorModal.error_detail }}{% endraw %}</pre>
         <p v-else style="margin:0; color:var(--ink-faint); font-size:13px;">No additional detail captured for this error.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" v-if="previewModal" @click.self="closePreview">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-head">
+        <h3>
+          {% raw %}{{ previewModal.title }}{% endraw %}
+          <span class="preview-langs" v-if="previewModal.data">
+            {% raw %}{{ previewModal.data.source_lang.toUpperCase() }}{% endraw %}
+            →
+            {% raw %}{{ previewModal.data.target_lang.toUpperCase() }}{% endraw %}
+          </span>
+        </h3>
+        <button class="modal-close" @click="closePreview">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p v-if="previewModal.error" style="margin:0; color:var(--bad); font-size:13px;">{% raw %}{{ previewModal.error }}{% endraw %}</p>
+        <table v-else-if="previewModal.rows && previewModal.rows.length" class="events-table diff-table">
+          <colgroup>
+            <col style="width:70px;" />
+            <col style="width:calc(50% - 35px);" />
+            <col style="width:calc(50% - 35px);" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Source</th>
+              <th>Translated</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in previewModal.rows" :key="row.key" :class="row.identical ? '' : 'diff-row-changed'">
+              <td class="row-time" :title="row.timeLabel">{% raw %}{{ row.n }}{% endraw %}</td>
+              <td>
+                <span v-if="row.identical || !row.diff">{% raw %}{{ row.sourceText }}{% endraw %}</span>
+                <template v-else>
+                  <span v-for="(op, i) in row.diff.opsA" :key="'a'+i" :class="'diff-' + op.type">{% raw %}{{ op.text }}{% endraw %}</span>
+                </template>
+              </td>
+              <td>
+                <span v-if="row.identical || !row.diff">{% raw %}{{ row.translatedText }}{% endraw %}</span>
+                <template v-else>
+                  <span v-for="(op, i) in row.diff.opsB" :key="'b'+i" :class="'diff-' + op.type">{% raw %}{{ op.text }}{% endraw %}</span>
+                </template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else style="margin:0; color:var(--ink-faint); font-size:13px;">No cues to show.</p>
       </div>
     </div>
   </div>
